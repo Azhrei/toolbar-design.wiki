@@ -2,8 +2,24 @@
 
 = Overview - v1.1 =
 
-This is an attempt to document how tools in the toolbar should be designed so
-that they are accessible, scalable, and extendable.
+This is a work-in-progress for documenting how tools in the toolbar should be designed so
+that they are accessible (color choices, minimal flashing & animation, configurable events), scalable (GM can choose any number of tools from a palette of those available no matter how many), and extendable (new templates require a minimal of coding and no changes to MapTool code).
+
+=== Document TODO ===
+
+. 🔲 Add example(s) of Prototype pattern to `ToolPlugin`
+. 🔲 Add methods for Memento pattern to `ToolPlugin`
+. 🔲 Add notes about how a generic Bean editing API will change the state on either:
+.. The prototype object (thus changing defaults for future instances), or
+.. The active instance (changing the defaults just for the drawing/template under construction)
+. 🔲 Templates should typically snap to grid intersections or grid cells:
+.. Gridless maps will (obviously!) default to creating gridless templates (`Shift` to draw a gridded template?)
+.. Maps with a grid will default to cell-filling templates (`Meta` to turn off snap-to-grid?)
+. 🔲 Some implementation details will need to be worked out:
+.. The MapTool server will need to deliver plugin code to clients, not unlike how Add-ons currently work
++
+MapTool already implements the `cp://` URLStreamHandler for accessing resources that are in the (local) CLASSPATH.  What if that could be extended to include the server?  That would delay the download until such time as the toolbar is accessed, but a background MapTool thread could begin loading tools as soon as the main campaign is done loading and bandwidth is available.
+.. GM will choose toolbar options, but users will have their own "local" configuration as well (opinions on this?)
 
 == Class Diagrams ==
 
