@@ -2,24 +2,32 @@
 
 = Overview - v1.1 =
 
-This is a work-in-progress for documenting how tools in the toolbar should be designed so
-that they are accessible (color choices, minimal flashing & animation, configurable events), scalable (GM can choose any number of tools from a palette of those available no matter how many), and extendable (new templates require a minimal of coding and no changes to MapTool code).
+This is a work-in-progress for documenting how tools in the toolbar should be designed so that they are accessible (color choices, minimal flashing & animation, configurable events), scalable (GM can choose any number of tools from a palette of those available no matter how many), and extendable (new templates require a minimal of coding and no changes to MapTool code).
 
-=== Document TODO ===
+== Document TODO ==
 
-. 🔲 Add example(s) of Prototype pattern to `ToolPlugin`
-. 🔲 Add methods for Memento pattern to `ToolPlugin`
+. 🔲 Add example(s) of https://en.wikipedia.org/wiki/Prototype_pattern:[Prototype pattern] to `ToolPlugin`.
+. 🔲 Add methods for https://en.wikipedia.org/wiki/Memento_pattern[Memento pattern] to `ToolPlugin`.
 . 🔲 Add notes about how a generic Bean editing API will change the state on either:
 .. The prototype object (thus changing defaults for future instances), or
-.. The active instance (changing the defaults just for the drawing/template under construction)
+.. The active instance (changing the defaults just for the drawing/template under construction).
 . 🔲 Templates should typically snap to grid intersections or grid cells:
-.. Gridless maps will (obviously!) default to creating gridless templates (`Shift` to draw a gridded template?)
-.. Maps with a grid will default to cell-filling templates (`Meta` to turn off snap-to-grid?)
+.. Gridless maps will (obviously!) default to creating gridless templates (`Shift` to draw a gridded template?).
+.. Maps with a grid will default to cell-filling templates (`Meta` to turn off snap-to-grid?).
+.. What to do when a gridless map adds a grid, or vice versa?
 . 🔲 Some implementation details will need to be worked out:
-.. The MapTool server will need to deliver plugin code to clients, not unlike how Add-ons currently work
+.. The MapTool server will need to deliver plugin code to clients, not unlike how Add-ons currently work.
 +
-MapTool already implements the `cp://` URLStreamHandler for accessing resources that are in the (local) CLASSPATH.  What if that could be extended to include the server?  That would delay the download until such time as the toolbar is accessed, but a background MapTool thread could begin loading tools as soon as the main campaign is done loading and bandwidth is available.
-.. GM will choose toolbar options, but users will have their own "local" configuration as well (opinions on this?)
+MapTool already implements the `cp://` URLStreamHandler for accessing resources that are in the (local) CLASSPATH.
+What if that could be extended to include the server?
+That would delay the download until such time as the toolbar is accessed, but a background MapTool thread could begin loading tools as soon as the main campaign is done loading and bandwidth is available.
+
+.. GM will choose the toolbar options for their campaign.
++
+Will users have their own "local" configuration as well?  Opinions, please! ;)
+
+.. Drawings and templates should be sent to clients in real-time.
+.. The player name should appear at the origin of the template, just as it does when moving a token.
 
 == Class Diagrams ==
 
@@ -57,7 +65,49 @@ It's critical that the typical undo ability work properly in this regard.
 The obvious undo/redo design would be to implement the _Command_ pattern and keep a stack of those objects.
 So while undo/redo isn't explicitly discussed herein (yet), keep in mind that the completion of any given tool should generate a _Command_ object that is pushed onto a stack that MapTool is maintaining.
 
-image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-overview.svg[]
+// When we're executing `asciidoc` locally, include the PlantUML stuff.
+// When we're displaying it on GitHub, refer to the prepared images.
+ifndef::PLANTUML[]
+image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-overview.svg[Overview]
+endif::PLANTUML[]
+ifdef::PLANTUML[]
+[plantuml, toolbar-overview]
+....
+title "Toolbar Overview"
+
+interface ToolPlugin extends Bean {
+    +start(l: Layer, z: Zone, g: Grid, t: Token = null): void
+    +clone(): ToolPlugin
+    ..Static Methods..
+    + {static} _registerShortcuts(keys: Map<String, Function>): void
+    + {static} _registerMouseListeners(): void
+    + {static} _registerKeyListeners(): void
+    other functions that interact with ""MapToolHook""...
+}
+
+note left of ToolPlugin::start
+  delegates parts of the initialization to other methods
+  (the ""_register*()"" methods) so that pieces of the
+  startup can be overridden without overriding everything
+end note
+
+class PointerTool implements ToolPlugin {
+    +start(l: Layer, z: Zone, g: Grid, t: Token = null): void
+}
+
+class MeasuringTool extends PointerTool {
+    +start(l: Layer, z: Zone, g: Grid, t: Token = null): void
+}
+
+interface MapToolHook {
+    +getInstance(): MapToolHook
+    +addEventListener(tool: ToolPlugin, ev: Event): void
+    +fireEvent(tool: ToolPlugin, ev: Event): void
+}
+
+ToolPlugin -- MapToolHook : uses
+....
+endif::PLANTUML[]
 
 The diagrams below show how an actual implementation will likely be
 structured.
@@ -83,7 +133,68 @@ When templates are added automatically to a group, if the user has selected the 
 In other words, selecting a group means new updates automatically appear.
 If individual templates are added to the toolbar, when other templates within that template group are updated, they will not automatically be added to the toolbar.
 
-image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-drawings.svg[]
+ifndef::PLANTUML[]
+image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-drawings.svg[Drawing Package]
+endif::PLANTUML[]
+ifdef::PLANTUML[]
+[plantuml, toolbar-drawings]
+....
+title "Toolbar - Drawing"
+
+interface ToolPlugin
+
+package Utils {
+    interface PenType {
+        ~rotate(): PenType
+        ~scale(): PenType
+    }
+    abstract class Color implements PenType {
+        ~rotate(): Color
+        ~scale(): Color
+    }
+    abstract class Texture implements PenType {
+        ~rotate(): Texture
+        ~scale(): Texture
+    }
+}
+
+package Drawing {
+    class DrawingTool implements .ToolPlugin {
+        +start(l: Layer, z: Zone, g: Grid, t: Token = null): void
+        ..Palette-related Methods..
+        #showFillPicker(): PenType
+        #showStrokePicker(): PenType
+        #setFill(p: PenType): void
+        #setStroke(p: PenType): void
+        ..Texture Scaling/Rotating..
+        #getCurrentPen(): PenType
+    }
+
+    note left of DrawingTool::getCurrentPen
+      rotating or scaling ""Texture""s is done
+      by retrieving the ""PenType"" and
+      calling the associated method;
+      non-""Texture""s ignore those calls
+    end note
+
+    DrawingTool::showFillPicker -- .Utils.PenType : uses
+
+    package Drawing.Implementation as "Imnplementation (PF1e)" {
+	class CircleTool implements Drawing.DrawingTool {
+	}
+
+	class PolygonTool implements Drawing.DrawingTool {
+	}
+
+	class RectangleTool implements Drawing.DrawingTool {
+	}
+
+	class LineTool implements Drawing.DrawingTool {
+	}
+    }
+}
+....
+endif::PLANTUML[]
 
 The idea is that any new plugins that want to implementation a new type of `Drawing` will create their own "implementation" component which subclasses `DrawingTool`.
 It's likely that all drawings that support a particular type of map will be in a single implementation (for example, forest scenes might all be in one component).
@@ -93,7 +204,71 @@ It is not required that all classes in an implementation component be directly
 inherited from `DrawingTool`, though.
 It's certainly possible (and even likely) for there to be one or more abstract classes within the implementation component that actual implementation classes would subclass.
 
-image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-templates.svg[]
+ifndef::PLANTUML[]
+image::https://raw.github.com/Azhrei/toolbar-design/main/toolbar-templates.svg[Template Package]
+endif::PLANTUML[]
+ifdef::PLANTUML[]
+[plantuml, toolbar-templates]
+....
+title "Toolbar - Template"
+
+interface ToolPlugin
+
+package Utils {
+    interface PenType
+    abstract class Color implements PenType
+    abstract class Texture implements PenType
+}
+
+package Template {
+    class TemplateTool implements .ToolPlugin {
+        +start(): void
+        +group(): String
+        +tooltip(): String
+        +statusBar(): String
+        +helpLink(): String
+        ..Palette-related Methods..
+        #showFillPicker(): PenType
+        #showStrokePicker(): PenType
+        #setFill(p: PenType): void
+        #setStroke(p: PenType): void
+        ..Texture Scaling/Rotating..
+        #getCurrentPen(): PenType
+    }
+
+    note left of TemplateTool
+      looks like an almost identical API
+      compared to ""DrawingTool"" -- refactor?
+    end note
+
+    TemplateTool::showFillPicker -- .Utils.PenType : uses
+
+    package Template.Implementation as "Implementation (D&D 5e)" {
+	class ConeTool implements Template.TemplateTool {
+            +group(): "D&D 5e"
+	}
+
+	class CircleTool implements Template.TemplateTool {
+            +group(): "D&D 5e"
+	}
+
+	class RectangleTool implements Template.TemplateTool {
+            +group(): "D&D 5e"
+	}
+
+	class LineTool implements Template.TemplateTool {
+            +group(): "D&D 5e"
+	}
+    }
+
+    note bottom of Template.Implementation
+      may be useful to subclass ""TemplateTool"" to give
+      all "D&D 5e" a single superclass, since ""group()""
+      and similar methods will be identical
+    end note
+}
+....
+endif::PLANTUML[]
 
 The `Template` component works analagous to how the `Drawing` component works.
 It does have additional methods, as it needs to declare which game system the template is designed for, along with tooltip hints and so on.
